@@ -451,7 +451,28 @@ void qmanager_cb_t::jobmanager_alloc_cb (flux_t *h, const flux_msg_t *msg, void 
                       "job %ju was already released, not holding it again",
                       (uintmax_t)id);
             job->hold = false;
+            job->hold_released = true;
         }
+        // attributes.system.preemptible opts the job into running on
+        // resources held jobs have reserved, in exchange for being
+        // cancelled when a hold is released. Same shape as hold.
+        json_t *preemptible_o = NULL;
+        (void)json_unpack (jobspec,
+                           "{s?{s?{s?o}}}",
+                           "attributes",
+                           "system",
+                           "preemptible",
+                           &preemptible_o);
+        if (preemptible_o) {
+            if (json_is_boolean (preemptible_o))
+                job->preemptible = json_is_true (preemptible_o);
+            else if (json_is_integer (preemptible_o))
+                job->preemptible = (json_integer_value (preemptible_o) != 0);
+        }
+        // a job cannot be both: the hold wins and the job is not treated
+        // as preemptible
+        if (job->hold)
+            job->preemptible = false;
     }
     try {
         jobspec_obj = Flux::Jobspec::Jobspec (jobspec_str);

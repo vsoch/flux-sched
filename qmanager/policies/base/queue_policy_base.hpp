@@ -153,6 +153,15 @@ class job_t {
     // A held job stays pending and is not allocated until the hold is
     // cleared through set_hold. Only the coschedule policy acts on it.
     bool hold = false;
+    // The hold was cleared. Until the job is placed, the coschedule policy
+    // treats it as a barrier: it stays pending rather than blocked, and
+    // nothing below it is matched, so the space that preemption frees for
+    // it cannot be taken by younger work in the window.
+    bool hold_released = false;
+    // A preemptible job may be allocated on resources that held jobs have
+    // reserved, in exchange for being cancelled when the hold is released.
+    // Only the coschedule policy acts on it.
+    bool preemptible = false;
 };
 
 /*! Queue policy base interface abstract class. Derived classes must
@@ -622,6 +631,8 @@ class queue_policy_base_t : public resource_model::queue_adapter_base_t {
         if (hold == job->hold)
             return 0;
         job->hold = hold;
+        if (!hold)
+            job->hold_released = true;
         set_schedulability (true);
         return 0;
     }

@@ -46,14 +46,16 @@ class queue_policy_bf_base_t : public queue_policy_base_t {
     virtual int next_match_iter ();
     decltype (m_pending)::iterator m_in_progress_iter = m_pending.end ();
     void *m_handle = NULL;
-
-   private:
-    int cancel_reserved_jobs (void *h);
-    int allocate_orelse_reserve_jobs (void *h);
+    // the coschedule policy walks these to lift held reservations for its
+    // preemptible overlay pass, and steers m_try_reserve for that pass
     std::map<uint64_t, flux_jobid_t> m_reserved;
     int m_reservation_cnt;
     int m_scheduled_cnt;
     bool m_try_reserve = false;
+
+   private:
+    int cancel_reserved_jobs (void *h);
+    int allocate_orelse_reserve_jobs (void *h);
 };
 
 }  // namespace detail

@@ -26,8 +26,18 @@ namespace detail {
  * a job needs when it waits on something the scheduler does not manage, such
  * as a session on a remote device that another job arranges on its behalf.
  *
- * Jobs without the attribute are scheduled exactly as backfill schedules
- * them. No other policy acts on the hold.
+ * A reservation fences its resources: running work keeps them busy, but
+ * nothing new is placed on them while the held job waits, even though they
+ * are unused. A job submitted with attributes.system.preemptible opts out
+ * of that fence in exchange for being cancelled when a hold is released.
+ * Each loop matches preemptible jobs last, in a second pass with the held
+ * reservations lifted, so they fill the reserved space while every other
+ * job still sees the fence. The cancellation at release is made by the
+ * agent that manages the pairs (the flux-quantum jobtap plugin); this
+ * policy only keeps the space open for it.
+ *
+ * Jobs with neither attribute are scheduled exactly as backfill schedules
+ * them. No other policy acts on either attribute.
  */
 template<class reapi_type>
 class queue_policy_coschedule_t : public queue_policy_bf_base_t<reapi_type> {
@@ -46,6 +56,16 @@ class queue_policy_coschedule_t : public queue_policy_bf_base_t<reapi_type> {
 
    protected:
     int next_match_iter () override;
+    int handle_match_failure (flux_jobid_t jobid, int errcode) override;
+
+   private:
+    int reserve_held_job (std::shared_ptr<job_t> &job);
+    int match_preemptible_job (std::shared_ptr<job_t> &job);
+    int lift_held_reservations ();
+    // the main pass saw at least one preemptible job and skipped it
+    bool m_overlay_wanted = false;
+    // matching only preemptible jobs, with the held reservations lifted
+    bool m_overlay_pass = false;
 };
 
 }  // namespace detail
